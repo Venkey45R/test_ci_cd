@@ -1,0 +1,96 @@
+
+pipeline {
+
+    agent any
+
+    environment {
+        IMAGE_NAME = "venki45r/nodejs-cicd"
+        CONTAINER_NAME = "nodejs-app"
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Verify Docker') {
+            steps {
+                bat 'docker --version'
+                bat 'docker info'
+            }
+        }
+
+        stage('Build Docker Image') {
+            steps {
+                bat 'docker build -t %IMAGE_NAME%:latest .'
+            }
+        }
+
+        
+stage('Docker Login') {
+    steps {
+        withCredentials([
+            usernamePassword(
+                credentialsId: 'dockerhubid',
+                usernameVariable: 'DOCKER_USER',
+                passwordVariable: 'DOCKER_PASS'
+            )
+        ]) {
+            bat '''
+                @echo off
+                echo %DOCKER_PASS% | docker login -u "%DOCKER_USER%" --password-stdin
+            '''
+        }
+    }
+}
+
+
+        stage('Push Image') {
+            steps {
+                bat 'docker push %IMAGE_NAME%:latest'
+            }
+        }
+
+        
+    
+stage('Deploy to Render') {
+    steps {
+        withCredentials([
+            string(
+                credentialsId: 'render-deploy-hook',
+                variable: 'RENDER_DEPLOY_HOOK'
+            )
+        ]) {
+            powershell '''
+                $ErrorActionPreference = "Stop"
+
+                Write-Host "Triggering Render deployment..."
+
+                $response = Invoke-WebRequest `
+                    -Uri $env:RENDER_DEPLOY_HOOK `
+                    -Method Post
+
+                Write-Host "Render response:"
+                Write-Host $response.Content
+
+                if ($response.StatusCode -lt 200 -or
+                    $response.StatusCode -ge 300) {
+                    throw "Render deployment trigger failed"
+                }
+
+                Write-Host "Render deployment triggered successfully!"
+            '''
+        }
+    }
+}
+
+
+    }
+}
+
+triggers {
+    githubPush()
+}
