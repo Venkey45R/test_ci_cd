@@ -1,11 +1,13 @@
 
 pipeline {
-
     agent any
+
+    triggers {
+        githubPush()
+    }
 
     environment {
         IMAGE_NAME = "venki45r/nodejs-cicd"
-        CONTAINER_NAME = "nodejs-app"
     }
 
     stages {
@@ -29,24 +31,23 @@ pipeline {
             }
         }
 
-        
-stage('Docker Login') {
-    steps {
-        withCredentials([
-            usernamePassword(
-                credentialsId: 'dockerhubid',
-                usernameVariable: 'DOCKER_USER',
-                passwordVariable: 'DOCKER_PASS'
-            )
-        ]) {
-            bat '''
-                @echo off
-                echo %DOCKER_PASS% | docker login -u "%DOCKER_USER%" --password-stdin
-            '''
+        stage('Docker Login') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhubid',
+                        usernameVariable: 'DOCKER_USER',
+                        passwordVariable: 'DOCKER_PASS'
+                    )
+                ]) {
+                    bat '''
+                        @echo off
+                        echo %DOCKER_PASS% | docker login -u "%DOCKER_USER%" --password-stdin
+                        if errorlevel 1 exit /b 1
+                    '''
+                }
+            }
         }
-    }
-}
-
 
         stage('Push Image') {
             steps {
@@ -54,43 +55,42 @@ stage('Docker Login') {
             }
         }
 
-        
-    
-stage('Deploy to Render') {
-    steps {
-        withCredentials([
-            string(
-                credentialsId: 'render-deploy-hook',
-                variable: 'RENDER_DEPLOY_HOOK'
-            )
-        ]) {
-            powershell '''
-                $ErrorActionPreference = "Stop"
+        stage('Deploy to Render') {
+            steps {
+                withCredentials([
+                    string(
+                        credentialsId: 'render-deploy-hook',
+                        variable: 'RENDER_DEPLOY_HOOK'
+                    )
+                ]) {
+                    bat '''
+                        @echo off
 
-                Write-Host "Triggering Render deployment..."
+                        echo Triggering Render deployment...
 
-                $response = Invoke-WebRequest `
-                    -Uri $env:RENDER_DEPLOY_HOOK `
-                    -Method Post
+                        curl.exe --fail --silent --show-error ^
+                          --request POST ^
+                          --output NUL ^
+                          --write-out "Render response: HTTP %%{http_code}" ^
+                          "%RENDER_DEPLOY_HOOK%"
 
-                Write-Host "Render response:"
-                Write-Host $response.Content
+                        if errorlevel 1 exit /b 1
 
-                if ($response.StatusCode -lt 200 -or
-                    $response.StatusCode -ge 300) {
-                    throw "Render deployment trigger failed"
+                        echo.
+                        echo Render deployment request accepted.
+                    '''
                 }
-
-                Write-Host "Render deployment triggered successfully!"
-            '''
+            }
         }
     }
-}
 
+    post {
+        success {
+            echo 'CI/CD pipeline completed successfully!'
+        }
 
+        failure {
+            echo 'CI/CD pipeline failed. Check the failed stage.'
+        }
     }
-}
-
-triggers {
-    githubPush()
 }
