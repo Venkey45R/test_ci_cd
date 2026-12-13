@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -18,20 +17,21 @@ pipeline {
             }
         }
 
-        stage('Verify Docker') {
+        stage('Test') {
             steps {
-                bat 'docker --version'
-                bat 'docker info'
+                bat 'npm ci'
+                bat 'npm test'
             }
         }
 
         stage('Build Docker Image') {
             steps {
-                bat 'docker build -t %IMAGE_NAME%:latest .'
+                bat 'docker build -t %IMAGE_NAME%:latest -t %IMAGE_NAME%:%BUILD_NUMBER% .'
             }
         }
 
-        stage('Docker Login') {
+        stage('Push Image') {
+            when { branch 'main' }
             steps {
                 withCredentials([
                     usernamePassword(
@@ -42,42 +42,28 @@ pipeline {
                 ]) {
                     bat '''
                         @echo off
-                        echo %DOCKER_PASS% | docker login -u "%DOCKER_USER%" --password-stdin
+                        echo %DOCKER_PASS%| docker login -u "%DOCKER_USER%" --password-stdin
+                        if errorlevel 1 exit /b 1
+                        docker push %IMAGE_NAME%:latest
+                        if errorlevel 1 exit /b 1
+                        docker push %IMAGE_NAME%:%BUILD_NUMBER%
                         if errorlevel 1 exit /b 1
                     '''
                 }
             }
         }
 
-        stage('Push Image') {
-            steps {
-                bat 'docker push %IMAGE_NAME%:latest'
-            }
-        }
-
         stage('Deploy to Render') {
+            when { branch 'main' }
             steps {
                 withCredentials([
-                    string(
-                        credentialsId: 'render-deploy-hook',
-                        variable: 'RENDER_DEPLOY_HOOK'
-                    )
+                    string(credentialsId: 'render-deploy-hook', variable: 'RENDER_DEPLOY_HOOK')
                 ]) {
                     bat '''
                         @echo off
-
-                        echo Triggering Render deployment...
-
-                        curl.exe --fail --silent --show-error ^
-                          --request POST ^
-                          --output NUL ^
-                          --write-out "Render response: HTTP %%{http_code}" ^
-                          "%RENDER_DEPLOY_HOOK%"
-
+                        curl.exe --fail --silent --show-error -X POST "%RENDER_DEPLOY_HOOK%"
                         if errorlevel 1 exit /b 1
-
-                        echo.
-                        echo Render deployment request accepted.
+                        echo Render deployment triggered.
                     '''
                 }
             }
@@ -85,10 +71,12 @@ pipeline {
     }
 
     post {
+        always {
+            bat 'docker logout'
+        }
         success {
             echo 'CI/CD pipeline completed successfully!'
         }
-
         failure {
             echo 'CI/CD pipeline failed. Check the failed stage.'
         }
