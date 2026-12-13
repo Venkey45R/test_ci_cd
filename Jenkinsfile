@@ -9,6 +9,11 @@ pipeline {
         IMAGE_NAME = "venki45r/nodejs-cicd"
     }
 
+    environment {
+        IMAGE_NAME = "venki45r/nodejs-cicd"
+        PATH = "C:\\Program Files\\nodejs;${env.PATH}"
+    }
+
     stages {
 
         stage('Checkout') {
