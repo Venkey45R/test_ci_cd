@@ -58,22 +58,22 @@ pipeline {
         }
 
         stage('Deploy to Render') {
-            when {
-                expression { env.GIT_BRANCH in ['origin/main', 'main'] }
-            }
-            steps {
-                withCredentials([
-                    string(credentialsId: 'render-deploy-hook', variable: 'RENDER_DEPLOY_HOOK')
-                ]) {
-                    bat '''
-                        @echo off
-                        curl.exe --fail --silent --show-error -X POST "%RENDER_DEPLOY_HOOK%"
-                        if errorlevel 1 exit /b 1
-                        echo Render deployment triggered.
-                    '''
-                }
-            }
+    when {
+        expression { env.GIT_BRANCH in ['origin/main', 'main'] }
+    }
+    steps {
+        withCredentials([
+            string(credentialsId: 'render-deploy-hook', variable: 'RENDER_DEPLOY_HOOK')
+        ]) {
+            bat '''
+                @echo off
+                "%SystemRoot%\\System32\\curl.exe" --fail --silent --show-error -X POST "%RENDER_DEPLOY_HOOK%"
+                if errorlevel 1 exit /b 1
+                echo Render deployment triggered.
+            '''
         }
+    }
+}
     }
 
     post {
