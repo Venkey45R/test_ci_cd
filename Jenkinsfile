@@ -2,11 +2,12 @@ pipeline {
     agent any
 
     triggers {
-        githubPush()
+        pollSCM('H/2 * * * *')
     }
 
     environment {
         IMAGE_NAME = "venki45r/nodejs-cicd"
+        PATH = "C:\\Program Files\\nodejs;${env.PATH}"
     }
 
     stages {
@@ -19,6 +20,7 @@ pipeline {
 
         stage('Test') {
             steps {
+                bat 'node -v'
                 bat 'npm ci'
                 bat 'npm test'
             }
@@ -31,7 +33,9 @@ pipeline {
         }
 
         stage('Push Image') {
-            when { branch 'main' }
+            when {
+                expression { env.GIT_BRANCH in ['origin/main', 'main'] }
+            }
             steps {
                 withCredentials([
                     usernamePassword(
@@ -54,7 +58,9 @@ pipeline {
         }
 
         stage('Deploy to Render') {
-            when { branch 'main' }
+            when {
+                expression { env.GIT_BRANCH in ['origin/main', 'main'] }
+            }
             steps {
                 withCredentials([
                     string(credentialsId: 'render-deploy-hook', variable: 'RENDER_DEPLOY_HOOK')
